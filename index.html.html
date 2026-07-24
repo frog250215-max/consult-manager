@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>상담 내역 관리 PRO</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', 'Malgun Gothic', sans-serif; background: #141414; color: #e0e0e0; padding: 28px 32px; min-height: 100vh; }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; flex-wrap: wrap; gap: 10px; }
+    .header h1 { font-size: 20px; color: #fff; }
+    #db-status { font-size: 12px; background: #222; padding: 5px 12px; border-radius: 20px; border: 1px solid #444; }
+    .stats { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    .stat-card { background: #222; border-radius: 10px; padding: 14px 20px; text-align: center; min-width: 90px; border: 1px solid #333; }
+    .stat-card .num { font-size: 24px; font-weight: 700; color: #5b8dee; }
+    .stat-card .lbl { font-size: 11px; color: #888; margin-top: 3px; }
+    .form-box { background: #1e1e1e; border: 1px solid #333; border-radius: 12px; padding: 22px; margin-bottom: 22px; }
+    .form-box.edit-mode { border-color: #e6a817; }
+    .form-box.edit-mode .form-title { color: #e6a817; }
+    .form-title { font-size: 14px; font-weight: 600; color: #aaa; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid #333; }
+    .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .form-grid .span2 { grid-column: span 2; }
+    .form-grid .span4 { grid-column: span 4; }
+    .form-group label { font-size: 11px; color: #888; display: block; margin-bottom: 5px; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; background: #2a2a2a; border: 1px solid #444; border-radius: 7px; color: #e0e0e0; padding: 9px 12px; font-size: 13px; outline: none; transition: border-color 0.2s; }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: #5b8dee; }
+    .form-group textarea { resize: vertical; min-height: 64px; }
+    .addr-row { display: flex; gap: 8px; margin-bottom: 6px; }
+    .addr-row input { flex: 1; }
+    .btn-addr { background: #5b8dee; color: #fff; border: none; border-radius: 7px; padding: 9px 14px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .btn-addr:hover { background: #3a6fd8; }
+    .form-actions { display: flex; gap: 10px; margin-top: 16px; }
+    .btn { border: none; border-radius: 7px; padding: 10px 20px; font-size: 13px; cursor: pointer; font-weight: 600; }
+    .btn-primary { background: #5b8dee; color: #fff; }
+    .btn-primary:hover { background: #3a6fd8; }
+    .btn-warning { background: #e6a817; color: #fff; }
+    .btn-cancel { background: #333; color: #ccc; }
+    .btn-excel { background: #1a7a40; color: #fff; }
+    .btn-sm { padding: 8px 14px; font-size: 12px; }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+    .toolbar select, .toolbar input[type=text] { background: #1e1e1e; border: 1px solid #444; border-radius: 7px; color: #e0e0e0; padding: 8px 12px; font-size: 13px; outline: none; }
+    .toolbar input[type=text] { min-width: 200px; }
+    .table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid #333; }
+    table { width: 100%; border-collapse: collapse; min-width: 1100px; }
+    thead tr { background: #1a1a1a; }
+    thead th { padding: 12px 14px; text-align: left; font-size: 12px; color: #888; border-bottom: 1px solid #333; white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid #272727; transition: background 0.15s; }
+    tbody tr:hover { background: #1e2a3a; }
+    tbody td { padding: 10px 14px; font-size: 13px; vertical-align: middle; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .b-상담전 { background:#2a2a2a; color:#aaa; border:1px solid #444; }
+    .b-상담중 { background:#1a2d50; color:#7eb3ff; }
+    .b-방문견적요청 { background:#1a3a25; color:#5ddb8a; }
+    .b-사진요청 { background:#3a2a10; color:#f0c060; }
+    .b-상담완료 { background:#2a1a45; color:#c87eff; }
+    .b-전산등록완료 { background:#3a2200; color:#ff9944; }
+    .route-tag { display: inline-block; padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+    .rt-블로그카페 { background:#0d2a45; color:#7eb3ff; }
+    .rt-플레이스 { background:#0d2a45; color:#7eb3ff; }
+    .rt-카카오채널 { background:#3a2a00; color:#f0c060; }
+    .rt-웹사이트 { background:#1e0d45; color:#c87eff; }
+    .act-btn { border: 1px solid #444; background: transparent; border-radius: 5px; padding: 4px 10px; font-size: 11px; cursor: pointer; margin-right: 4px; }
+    .act-edit { color: #7eb3ff; }
+    .act-edit:hover { background: #1a2d50; border-color: #7eb3ff; }
+    .act-del { color: #ff7070; }
+    .act-del:hover { background: #3a1010; border-color: #ff7070; }
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; }
+    .modal-overlay.show { display: flex; }
+    .modal { background: #222; border: 1px solid #444; border-radius: 14px; padding: 30px 36px; max-width: 400px; width: 90%; text-align: center; }
+    .modal h3 { font-size: 17px; margin-bottom: 10px; color: #fff; }
+    .modal p { font-size: 13px; color: #aaa; margin-bottom: 22px; }
+    .modal .modal-btns { display: flex; gap: 10px; justify-content: center; }
+    .empty-row td { text-align: center; color: #555; padding: 40px; font-size: 14px; }
+
+    /* 주소 오버레이 */
+    #addr-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.85);
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      visibility: hidden;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    #addr-overlay.show { visibility: visible; opacity: 1; }
+    #addr-box { background: #fff; border-radius: 14px; overflow: hidden; width: 570px; border: 2px solid #5b8dee; box-shadow: 0 20px 60px rgba(0,0,0,0.6); display: flex; flex-direction: column; }
+    #addr-header { background: #1a2a4a; padding: 13px 18px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    #addr-header span { color: #fff; font-size: 14px; font-weight: 600; }
+    #addr-close-btn { background: #ff5555; color: #fff; border: none; border-radius: 6px; padding: 7px 16px; font-size: 12px; cursor: pointer; font-weight: 700; }
+    #addr-close-btn:hover { background: #cc2222; }
+    #addr-widget-wrap { width: 570px; height: 460px; flex-shrink: 0; background: #fff; }
+    @media (max-width: 768px) {
+      body { padding: 16px; }
+      .form-grid { grid-template-columns: 1fr 1fr; }
+      .form-grid .span4 { grid-column: span 2; }
+      #addr-box { width: 95vw; }
+      #addr-widget-wrap { width: 100%; height: 380px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📋 상담 내역 관리 <span style="font-size:13px;color:#666;font-weight:400">PRO</span></h1>
+  <span id="db-status">⏳ Firebase 연결 중...</span>
+</div>
+
+<div class="stats" id="stats"></div>
+
+<div class="form-box" id="formBox">
+  <div class="form-title" id="formTitle">➕ 새 상담 내역 등록</div>
+  <div class="form-grid">
+    <div class="form-group">
+      <label>상태 *</label>
+      <select id="f-status">
+        <option value="상담전">상담전</option>
+        <option value="상담중">상담중</option>
+        <option value="방문견적요청">방문 견적 요청</option>
+        <option value="사진요청">사진 요청</option>
+        <option value="상담완료">상담 완료</option>
+        <option value="전산등록완료">전산 등록 완료</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>인입 경로 *</label>
+      <select id="f-route">
+        <option value="블로그카페">블로그 &amp; 카페</option>
+        <option value="플레이스">플레이스</option>
+        <option value="카카오채널">카카오채널</option>
+        <option value="웹사이트">웹사이트</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>담당자 *</label>
+      <input type="text" id="f-agent" placeholder="담당자 이름" />
+    </div>
+    <div class="form-group">
+      <label>상담 일시</label>
+      <input type="date" id="f-date" />
+    </div>
+    <div class="form-group span2">
+      <label>연락처 *</label>
+      <input type="text" id="f-contact" placeholder="010-0000-0000" />
+    </div>
+    <div class="form-group span2">
+      <label>현장 주소</label>
+      <div class="addr-row">
+        <input type="text" id="f-address" placeholder="주소 검색 또는 직접 입력" />
+        <button class="btn-addr" onclick="openAddr()">🔍 주소 검색</button>
+      </div>
+      <input type="text" id="f-address-detail" placeholder="상세 주소 (동/호수, 건물명 등)" />
+    </div>
+    <div class="form-group span4">
+      <label>상담 내용</label>
+      <textarea id="f-content" placeholder="상담 내용을 입력하세요"></textarea>
+    </div>
+    <div class="form-group span4">
+      <label>비고</label>
+      <input type="text" id="f-note" placeholder="추가 메모 (선택)" />
+    </div>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary" id="btnSubmit" onclick="submitForm()">+ 등록</button>
+    <button class="btn btn-cancel" id="btnCancel" onclick="cancelEdit()" style="display:none">✕ 취소</button>
+  </div>
+</div>
+
+<div class="toolbar">
+  <select id="fl-status" onchange="renderTable()">
+    <option value="">전체 상태</option>
+    <option value="상담전">상담전</option>
+    <option value="상담중">상담중</option>
+    <option value="방문견적요청">방문 견적 요청</option>
+    <option value="사진요청">사진 요청</option>
+    <option value="상담완료">상담 완료</option>
+    <option value="전산등록완료">전산 등록 완료</option>
+  </select>
+  <select id="fl-route" onchange="renderTable()">
+    <option value="">전체 경로</option>
+    <option value="블로그카페">블로그 &amp; 카페</option>
+    <option value="플레이스">플레이스</option>
+    <option value="카카오채널">카카오채널</option>
+    <option value="웹사이트">웹사이트</option>
+  </select>
+  <select id="fl-agent" onchange="renderTable()"><option value="">전체 담당자</option></select>
+  <input type="text" id="fl-search" placeholder="🔍 연락처 / 주소 검색" oninput="renderTable()" />
+  <button class="btn btn-excel btn-sm" onclick="exportXLSX()">📊 엑셀 저장</button>
+  <button class="btn btn-sm" style="background:#333;color:#ccc" onclick="exportCSV()">📄 CSV 저장</button>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>상태</th><th>인입 경로</th><th>담당자</th>
+        <th>상담 일시</th><th>연락처</th><th>현장 주소</th><th>상세 주소</th>
+        <th>상담 내용</th><th>비고</th><th>액션</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+</div>
+
+<div class="modal-overlay" id="delModal">
+  <div class="modal">
+    <h3>🗑️ 삭제 확인</h3>
+    <p>선택한 상담 내역을 삭제하시겠습니까?<br/>이 작업은 되돌릴 수 없습니다.</p>
+    <div class="modal-btns">
+      <button class="btn btn-cancel" onclick="closeDelModal()">취소</button>
+      <button class="btn" style="background:#c0392b;color:#fff" onclick="confirmDelete()">삭제</button>
+    </div>
+  </div>
+</div>
+
+<!-- 주소 오버레이 -->
+<div id="addr-overlay">
+  <div id="addr-box">
+    <div id="addr-header">
+      <span>🔍 주소 검색</span>
+      <button id="addr-close-btn" onclick="closeAddr()">✕ 닫기 (ESC)</button>
+    </div>
+    <div id="addr-widget-wrap"></div>
+  </div>
+</div>
+
+<!-- Firebase -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  const firebaseConfig = {
+    apiKey: "AIzaSyAb8SqR2ymjfcgW1pXd4gA6LfsrjstEqYk",
+    authDomain: "yd-call-management-system.firebaseapp.com",
+    projectId: "yd-call-management-system",
+    storageBucket: "yd-call-management-system.firebasestorage.app",
+    messagingSenderId: "309497147562",
+    appId: "1:309497147562:web:576d006b64c42b9399e0d3"
+  };
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const colRef = collection(db, 'consultRecords');
+  const q = query(colRef, orderBy('createdAt', 'desc'));
+  onSnapshot(q, snap => {
+    window._records = snap.docs.map(d => ({ fbKey: d.id, ...d.data() }));
+    document.getElementById('db-status').textContent = '🟢 Firebase 서울(Seoul) 연동 중';
+    if (window._renderAll) window._renderAll();
+  }, err => {
+    document.getElementById('db-status').textContent = '🔴 연결 오류: ' + err.message;
+  });
+  window._fbPush = d => addDoc(colRef, d);
+  window._fbUpdate = (k, d) => updateDoc(doc(db, 'consultRecords', k), d);
+  window._fbRemove = k => deleteDoc(doc(db, 'consultRecords', k));
+</script>
+
+<script>
+window._records = [];
+let _editKey = null;
+let _delKey = null;
+
+const ROUTE_LBL = { 블로그카페:'블로그 & 카페', 플레이스:'플레이스', 카카오채널:'카카오채널', 웹사이트:'웹사이트' };
+
+/* =====================================================
+   주소 검색 핵심 로직
+   - visibility 방식으로 오버레이 제어 (display:none 사용 안 함)
+   - 카카오 스크립트를 동적으로 로드 후 embed
+   - oncomplete에서 window['setAddr'] 전역함수 호출
+====================================================== */
+window['setAddr'] = function(addr) {
+  document.getElementById('f-address').value = addr;
+  closeAddr();
+  setTimeout(function() {
+    document.getElementById('f-address-detail').focus();
+  }, 150);
+};
+
+function openAddr() {
+  var overlay = document.getElementById('addr-overlay');
+  var wrap = document.getElementById('addr-widget-wrap');
+  wrap.innerHTML = '';
+  overlay.classList.add('show');
+
+  function initPostcode() {
+    if (typeof daum === 'undefined' || typeof daum.Postcode === 'undefined') {
+      setTimeout(initPostcode, 300);
+      return;
+    }
+    var pc = new daum.Postcode({
+      width: '100%',
+      height: '100%',
+      oncomplete: function(data) {
+        var addr = data.roadAddress || data.jibunAddress;
+        window['setAddr'](addr);
+      }
+    });
+    pc.embed(wrap);
+  }
+
+  if (typeof daum !== 'undefined' && typeof daum.Postcode !== 'undefined') {
+    initPostcode();
+  } else {
+    var s = document.createElement('script');
+    s.src = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+    s.onload = initPostcode;
+    document.head.appendChild(s);
+  }
+}
+
+function closeAddr() {
+  document.getElementById('addr-overlay').classList.remove('show');
+  document.getElementById('addr-widget-wrap').innerHTML = '';
+}
+
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeAddr(); });
+document.getElementById('addr-overlay').addEventListener('click', function(e) { if (e.target === this) closeAddr(); });
+
+/* 등록/수정 */
+function submitForm() {
+  var status = document.getElementById('f-status').value;
+  var route = document.getElementById('f-route').value;
+  var agent = document.getElementById('f-agent').value.trim();
+  var dateVal = document.getElementById('f-date').value;
+  var contact = document.getElementById('f-contact').value.trim();
+  var address = document.getElementById('f-address').value.trim();
+  var addressDetail = document.getElementById('f-address-detail').value.trim();
+  var content = document.getElementById('f-content').value.trim();
+  var note = document.getElementById('f-note').value.trim();
+  if (!contact) { alert('연락처를 입력해주세요.'); return; }
+  if (!agent) { alert('담당자 이름을 입력해주세요.'); return; }
+  var data = { status, route, agent, date: dateVal || new Date().toISOString().slice(0,10), contact, address, addressDetail, content, note, createdAt: Date.now() };
+  if (_editKey) { window._fbUpdate(_editKey, data); cancelEdit(); }
+  else { window._fbPush(data); clearForm(); }
+}
+
+function clearForm() {
+  ['f-contact','f-address','f-address-detail','f-content','f-note','f-agent'].forEach(function(id){ document.getElementById(id).value = ''; });
+  document.getElementById('f-date').value = new Date().toISOString().slice(0,10);
+  document.getElementById('f-status').value = '상담전';
+  document.getElementById('f-route').value = '블로그카페';
+}
+
+function startEdit(key) {
+  var r = window._records.find(function(r){ return r.fbKey === key; });
+  if (!r) return;
+  _editKey = key;
+  document.getElementById('f-status').value = r.status || '';
+  document.getElementById('f-route').value = r.route || '';
+  document.getElementById('f-agent').value = r.agent || '';
+  document.getElementById('f-date').value = r.date || '';
+  document.getElementById('f-contact').value = r.contact || '';
+  document.getElementById('f-address').value = r.address || '';
+  document.getElementById('f-address-detail').value = r.addressDetail || '';
+  document.getElementById('f-content').value = r.content || '';
+  document.getElementById('f-note').value = r.note || '';
+  document.getElementById('formBox').classList.add('edit-mode');
+  document.getElementById('formTitle').textContent = '✏️ 상담 내역 수정 중';
+  document.getElementById('btnSubmit').textContent = '✔ 수정 저장';
+  document.getElementById('btnSubmit').className = 'btn btn-warning';
+  document.getElementById('btnCancel').style.display = '';
+  document.getElementById('formBox').scrollIntoView({ behavior:'smooth' });
+}
+
+function cancelEdit() {
+  _editKey = null; clearForm();
+  document.getElementById('formBox').classList.remove('edit-mode');
+  document.getElementById('formTitle').textContent = '➕ 새 상담 내역 등록';
+  document.getElementById('btnSubmit').textContent = '+ 등록';
+  document.getElementById('btnSubmit').className = 'btn btn-primary';
+  document.getElementById('btnCancel').style.display = 'none';
+}
+
+function askDelete(key) { _delKey = key; document.getElementById('delModal').classList.add('show'); }
+function closeDelModal() { _delKey = null; document.getElementById('delModal').classList.remove('show'); }
+function confirmDelete() { if (_delKey) window._fbRemove(_delKey); closeDelModal(); }
+
+window._renderAll = function() { renderStats(); renderAgentFilter(); renderTable(); };
+
+function getFiltered() {
+  var fs = document.getElementById('fl-status').value;
+  var fr = document.getElementById('fl-route').value;
+  var fa = document.getElementById('fl-agent').value;
+  var fq = document.getElementById('fl-search').value.toLowerCase();
+  return window._records.filter(function(r) {
+    if (fs && r.status !== fs) return false;
+    if (fr && r.route !== fr) return false;
+    if (fa && r.agent !== fa) return false;
+    if (fq && !(r.contact||'').toLowerCase().includes(fq) && !(r.address||'').toLowerCase().includes(fq) && !(r.addressDetail||'').toLowerCase().includes(fq)) return false;
+    return true;
+  });
+}
+
+function renderTable() {
+  var list = getFiltered();
+  var tbody = document.getElementById('tableBody');
+  if (!list.length) { tbody.innerHTML = '<tr class="empty-row"><td colspan="11">📭 등록된 상담 내역이 없습니다.</td></tr>'; return; }
+  tbody.innerHTML = list.map(function(r, i) {
+    return '<tr>' +
+      '<td style="color:#666;font-size:12px">' + (list.length - i) + '</td>' +
+      '<td><span class="badge b-' + (r.status||'') + '">' + (r.status||'') + '</span></td>' +
+      '<td><span class="route-tag rt-' + (r.route||'') + '">' + (ROUTE_LBL[r.route]||r.route||'') + '</span></td>' +
+      '<td style="font-weight:600">' + (r.agent||'-') + '</td>' +
+      '<td style="font-size:12px;white-space:nowrap;color:#aaa">' + (r.date||'') + '</td>' +
+      '<td>' + (r.contact||'') + '</td>' +
+      '<td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + (r.address||'') + '">' + (r.address||'') + '</td>' +
+      '<td style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aaa" title="' + (r.addressDetail||'') + '">' + (r.addressDetail||'') + '</td>' +
+      '<td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + (r.content||'') + '">' + (r.content||'') + '</td>' +
+      '<td style="max-width:100px;color:#888;font-size:12px">' + (r.note||'') + '</td>' +
+      '<td><button class="act-btn act-edit" onclick="startEdit(\'' + r.fbKey + '\')">✏️ 수정</button><button class="act-btn act-del" onclick="askDelete(\'' + r.fbKey + '\')">🗑️ 삭제</button></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function renderStats() {
+  var r = window._records;
+  var cnt = function(s){ return r.filter(function(x){ return x.status===s; }).length; };
+  var cards = [
+    {num:r.length, lbl:'전체'},
+    {num:cnt('상담중'), lbl:'상담중'},
+    {num:cnt('방문견적요청'), lbl:'방문요청'},
+    {num:cnt('사진요청'), lbl:'사진요청'},
+    {num:cnt('상담완료'), lbl:'상담완료'},
+    {num:cnt('전산등록완료'), lbl:'전산등록'}
+  ];
+  document.getElementById('stats').innerHTML = cards.map(function(c){ return '<div class="stat-card"><div class="num">'+c.num+'</div><div class="lbl">'+c.lbl+'</div></div>'; }).join('');
+}
+
+function renderAgentFilter() {
+  var agents = Array.from(new Set(window._records.map(function(r){ return r.agent; }).filter(Boolean))).sort();
+  var sel = document.getElementById('fl-agent');
+  var cur = sel.value;
+  sel.innerHTML = '<option value="">전체 담당자</option>' + agents.map(function(a){ return '<option value="'+a+'"'+(a===cur?' selected':'')+'>'+a+'</option>'; }).join('');
+}
+
+function exportXLSX() {
+  var data = getFiltered();
+  if (!data.length) { alert('내보낼 데이터가 없습니다.'); return; }
+  var hd = ['No.','상태','인입경로','담당자','상담일시','연락처','현장주소','상세주소','상담내용','비고'];
+  var rows = data.map(function(r,i){ return [data.length-i,r.status,ROUTE_LBL[r.route]||r.route,r.agent,r.date,r.contact,r.address,r.addressDetail||'',r.content,r.note]; });
+  var ws = XLSX.utils.aoa_to_sheet([hd].concat(rows));
+  ws['!cols'] = [{wch:5},{wch:14},{wch:14},{wch:12},{wch:12},{wch:16},{wch:28},{wch:18},{wch:36},{wch:16}];
+  var sw = XLSX.utils.aoa_to_sheet([['상태','건수'],['상담전',data.filter(function(r){return r.status==='상담전';}).length],['상담중',data.filter(function(r){return r.status==='상담중';}).length],['방문 견적 요청',data.filter(function(r){return r.status==='방문견적요청';}).length],['사진 요청',data.filter(function(r){return r.status==='사진요청';}).length],['상담 완료',data.filter(function(r){return r.status==='상담완료';}).length],['전산 등록 완료',data.filter(function(r){return r.status==='전산등록완료';}).length]]);
+  sw['!cols'] = [{wch:18},{wch:10}];
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '상담 내역');
+  XLSX.utils.book_append_sheet(wb, sw, '상태 통계');
+  XLSX.writeFile(wb, '상담내역_' + new Date().toISOString().slice(0,10) + '.xlsx');
+}
+
+function exportCSV() {
+  var data = getFiltered();
+  if (!data.length) { alert('내보낼 데이터가 없습니다.'); return; }
+  var rows = data.map(function(r,i){ return [data.length-i,r.status,ROUTE_LBL[r.route]||r.route,r.agent,r.date,r.contact,r.address,r.addressDetail||'',r.content,r.note].map(function(v){ return '"'+(v||'').replace(/"/g,'""')+'"'; }).join(','); });
+  var csv = '\uFEFF' + ['No.,상태,인입경로,담당자,상담일시,연락처,현장주소,상세주소,상담내용,비고'].concat(rows).join('\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download = '상담내역_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+}
+
+document.getElementById('f-date').value = new Date().toISOString().slice(0,10);
+window._renderAll();
+</script>
+</body>
+</html>
+
+AI generated
