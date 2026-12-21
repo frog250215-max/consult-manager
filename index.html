@@ -522,6 +522,7 @@
       main.style.display = 'none';
       document.getElementById('login-pw').value = '';
       document.getElementById('login-user-badge').textContent = '';
+      window._loginAgent = '';
       closePwModal(true);
       if (window.closeDetail) window.closeDetail();
       if (window.closeDelModal) window.closeDelModal();
@@ -533,7 +534,9 @@
     }
     overlay.classList.add('hidden');
     main.style.display = '';
-    document.getElementById('login-user-badge').textContent = '👤 ' + userName(user);
+    window._loginAgent = userName(user);
+    document.getElementById('login-user-badge').textContent = '👤 ' + window._loginAgent;
+    document.getElementById('f-agent').value = window._loginAgent;
     document.getElementById('db-status').textContent = '⏳ Firebase 연결 중...';
     stopRecords = onSnapshot(q, snap => {
       window._records = snap.docs.map(d => ({ fbKey: d.id, ...d.data() }));
@@ -659,7 +662,8 @@
   }
 
   function clearForm() {
-    ['f-contact','f-address','f-address-detail','f-content','f-note','f-agent'].forEach(id => document.getElementById(id).value = '');
+    ['f-contact','f-address','f-address-detail','f-content','f-note'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('f-agent').value = window._loginAgent || '';
     document.getElementById('f-date').value   = new Date().toISOString().slice(0,10);
     document.getElementById('f-status').value = '상담전';
   }
