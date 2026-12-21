@@ -175,7 +175,9 @@
     #pw-message.success { display:block; color:#166534; border:1px solid #bbf7d0; background:#f0fdf4; }
     #pwModal button:disabled { opacity:.55; cursor:not-allowed; }
   </style>
-</head>
+<style>
+#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:12px;margin-top:12px;font-size:12px}#gallery a{color:#2459b6;margin-right:16px}.thumb{border:0;display:block;width:100%;background:#eff6ff;cursor:zoom-in;border-radius:8px;overflow:hidden;margin-bottom:6px}.thumb img{display:block;width:100%;height:112px;object-fit:cover}#zoomPhoto{margin:auto;border:0;background:transparent}#zoomPhoto::backdrop{background:#0f172ae6}#zoomImage{max-width:94vw;max-height:80vh;display:block;margin:8px auto}.photo-tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}#photoState,.ph-help{color:#536883;font-size:12px;line-height:1.8}.photo-tools button:disabled{opacity:.55}#detail-box{overflow-wrap:anywhere}
+</style></head>
 <body>
 
 <!-- 로그인 화면 -->
@@ -255,6 +257,10 @@
     <div class="form-group span4">
       <label>비고</label>
       <input type="text" id="f-note" placeholder="추가 메모 (선택)" />
+    </div>
+    <div class="form-group span4"><label for="f-photos">사진 첨부 (선택)</label>
+      <input type="file" id="f-photos" multiple accept="image/jpeg,image/webp,image/png">
+      <div class="ph-help">JPG · PNG · WebP / 한 번에 10장, 상담당 20장까지 / 압축본만 저장됩니다.</div>
     </div>
   </div>
   <div class="form-actions">
@@ -361,6 +367,13 @@
       <div class="detail-full"><div class="detail-item"><label>상세 주소</label><div class="val" id="d-address-detail"></div></div></div>
       <div class="detail-full"><div class="detail-item"><label>상담 내용</label><div class="val content-val" id="d-content"></div></div></div>
       <div class="detail-full"><div class="detail-item"><label>비고</label><div class="val" id="d-note"></div></div></div>
+      <strong style="font-size:14px">첨부 사진</strong>
+      <div class="photo-tools"><input type="file" hidden multiple id="morePhotos" accept="image/jpeg,image/png,image/webp" onchange="addPhotos()">
+      <button class="btn btn-primary btn-sm" onclick="byId('morePhotos').click()">사진 추가</button>
+      <button class="btn btn-cancel btn-sm" onclick="refreshPhotos()">새로고침</button>
+      <button id="zipPhotos" class="btn btn-cancel btn-sm" disabled onclick="saveZip()">사진 ZIP 저장</button></div>
+      <div class="ph-help">선택 즉시 압축본만 저장됩니다. 한 번에 10장, 상담당 20장까지 가능합니다.</div>
+      <div id="photoState" role="status"></div><div id="gallery"></div>
     </div>
     <div class="detail-actions">
       <button class="btn btn-warning btn-sm" onclick="detailEdit()">✏️ 수정하기</button>
@@ -381,6 +394,7 @@
   </div>
 </div>
 
+<dialog id="zoomPhoto" onclick="this.close()"><button class="btn btn-cancel">닫기</button><img id="zoomImage" alt="확대 사진"></dialog>
 <!-- Firebase -->
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -510,6 +524,35 @@
       if (pwComplete) pwCancel.focus();
     }
   });
+
+  async function storage(key, action, value) {
+    const user=auth.currentUser;
+    if(!user || !allowedUIDs.has(user.uid) || !/^[a-zA-Z0-9_-]{1,128}$/.test(key)) throw Error('접근 권한을 확인하세요.');
+    const headers={apikey:'sb_publishable_HvKqCK-EFN5xrMjgM0HsbA_wK3vwAwr',Authorization:'Bearer '+await user.getIdToken()};
+    const bucket='consult-photos', base='https://hqieaobqmgqktnhvqcbt.supabase.co/storage/v1/object/';
+    async function request(path,method='GET',body){
+      const res=await fetch(base+path,{method,headers,body,cache:'no-store',signal:AbortSignal.timeout(45000)});
+      if(!res.ok)throw Error('사진 저장소 오류 ('+res.status+')');
+      return res;
+    }
+    if(action==='upload'){
+      headers['Content-Type']='image/jpeg';
+      await request(bucket+'/'+key+'/'+Date.now()+'-'+crypto.randomUUID()+'.jpg','POST',value);return;
+    }
+    if(action==='list'){
+      headers['Content-Type']='application/json';
+      const files=await (await request('list/'+bucket,'POST',JSON.stringify({prefix:key+'/',limit:100,offset:0,sortBy:{column:'name',order:'asc'}}))).json();
+      return files.filter(f=>f.id && /^[\w-]+\.jpg$/.test(f.name)).map(f=>f.name);
+    }
+    if(!/^[\w-]+\.jpg$/.test(value))throw Error('사진 이름 오류');
+    if(action==='download')return (await request('authenticated/'+bucket+'/'+key+'/'+value)).blob();
+    if(action==='delete'){
+      headers['Content-Type']='application/json';
+      await request(bucket,'DELETE',JSON.stringify({prefixes:[key+'/'+value]}));
+    }
+  }
+  window.caseStorage=storage;
+
   let stopRecords = null;
   onAuthStateChanged(auth, async user => {
     if (stopRecords) { stopRecords(); stopRecords = null; }
@@ -539,7 +582,7 @@
     document.getElementById('f-agent').value = window._loginAgent;
     document.getElementById('db-status').textContent = '⏳ Firebase 연결 중...';
     stopRecords = onSnapshot(q, snap => {
-      window._records = snap.docs.map(d => ({ fbKey: d.id, ...d.data() }));
+      window._records = snap.docs.map(d => ({ ...d.data(), fbKey: d.id }));
       document.getElementById('db-status').textContent = '🟢 Firebase 서울(Seoul) 연동 중';
       if (window._renderAll) window._renderAll();
     }, err => {
@@ -562,6 +605,88 @@
   let _delKey    = null;
   let _detailKey = null;
 
+
+
+  const byId=id=>document.getElementById(id);
+  let photos=[],generation=0,writing=false;
+  function lockPhotos(on){
+    writing=on;
+    for(const id of ['formBox','detail-box','delModal'])byId(id).inert=on;
+    document.querySelector('.logout-btn').disabled=on;
+  }
+  async function asJpeg(file){
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>30*1024*1024)throw Error('지원하지 않는 사진');
+    const bitmap=await createImageBitmap(file);
+    try{
+      const c=document.createElement('canvas'),ctx=c.getContext('2d');
+      let scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+      for(let i=0;i<7;i++){
+        c.width=Math.max(1,Math.round(bitmap.width*scale));c.height=Math.max(1,Math.round(bitmap.height*scale));
+        ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(bitmap,0,0,c.width,c.height);
+        const blob=await new Promise(done=>c.toBlob(done,'image/jpeg',i===0?.84:.74));
+        if(blob && blob.size<=350000)return blob;
+        scale*=.8;
+      }
+      throw Error('압축 실패');
+    }finally{bitmap.close()}
+  }
+  async function sendPhotos(key,files,label){
+    if(!files.length)return;
+    const existing=await caseStorage(key,'list');
+    if(files.length>10||files.length+existing.length>20)throw Error('한 번에 10장, 상담당 20장까지 가능합니다. 현재 '+existing.length+'장입니다.');
+    const failed=[];
+    for(const [i,file] of files.entries()){
+      label.textContent='사진 저장 중 '+(i+1)+' / '+files.length;
+      try{await caseStorage(key,'upload',await asJpeg(file))}catch(e){failed.push(file.name)}
+    }
+    if(failed.length)throw Error('저장 실패 파일을 확인해 주세요. '+failed.join(', '));
+  }
+  function resetGallery(){
+    generation++;byId('zoomPhoto').close();byId('zoomImage').removeAttribute('src');
+    photos.forEach(p=>URL.revokeObjectURL(p.url));photos=[];
+    byId('gallery').replaceChildren();byId('zipPhotos').disabled=true;byId('photoState').textContent='';
+  }
+  async function refreshPhotos(){
+    resetGallery();const run=generation,key=_detailKey,label=byId('photoState');
+    if(!key)return;
+    label.textContent='사진 조회 중…';
+    try{
+      const names=await caseStorage(key,'list');
+      if(run!==generation)return;
+      for(const name of names){
+        const blob=await caseStorage(key,'download',name);
+        if(run!==generation)return;
+        const url=URL.createObjectURL(blob);photos.push({url,blob,name});
+        const card=document.createElement('div');
+        card.innerHTML='<button class="thumb"><img alt="사진 확대"></button><a>저장</a> <button class="act-btn act-del">삭제</button>';
+        card.querySelector('img').src=url;
+        card.querySelector('.thumb').onclick=()=>{byId('zoomImage').src=url;byId('zoomPhoto').showModal()};
+        const a=card.querySelector('a');a.href=url;a.download=key+'_'+name;
+        card.querySelector('.act-del').onclick=async()=>{
+          if(writing||!confirm('이 사진을 영구 삭제할까요?'))return;
+          lockPhotos(true);
+          try{await caseStorage(key,'delete',name)}catch(e){alert(e.message)}finally{lockPhotos(false);refreshPhotos()}
+        };
+        byId('gallery').append(card);
+      }
+      label.textContent=names.length?'사진 '+names.length+'장 · 누르면 확대됩니다.':'첨부된 사진이 없습니다.';
+      byId('zipPhotos').disabled=!names.length;
+    }catch(e){if(run===generation)label.textContent='사진 조회 실패 · '+e.message+' · 새로고침해 주세요.'}
+  }
+  async function addPhotos(){
+    const input=byId('morePhotos'),files=[...input.files];if(writing||!files.length)return;
+    lockPhotos(true);
+    try{await sendPhotos(_detailKey,files,byId('photoState'))}catch(e){alert(e.message)}finally{input.value='';lockPhotos(false);refreshPhotos()}
+  }
+  async function saveZip(){
+    if(writing||!photos.length)return;
+    lockPhotos(true);
+    try{
+      const {default:JSZip}=await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm');
+      const zip=new JSZip();photos.forEach(p=>zip.file(p.name,p.blob));
+      const link=document.createElement('a');link.href=URL.createObjectURL(await zip.generateAsync({type:'blob'}));link.download='상담사진_'+_detailKey+'.zip';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }catch(e){alert('ZIP 생성에 실패했습니다. 각 사진의 저장 버튼을 이용해 주세요.')}finally{lockPhotos(false)}
+  }
 
   function toDateStr(d) { return d.toISOString().slice(0,10); }
 
@@ -612,7 +737,7 @@
   function closeAddr() { document.getElementById('addr-overlay').classList.remove('show'); }
 
   document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') { closeAddr(); closeDetail(); }
+    if (e.key === 'Escape' && !byId('zoomPhoto').open && !writing) { closeAddr(); closeDetail(); }
   });
   document.getElementById('addr-overlay').addEventListener('click', function(e) {
     if (e.target === this) closeAddr();
@@ -623,9 +748,10 @@
 
   function esc(v) { return String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
   function openDetail(key) {
+    if(writing)return;
     const r = window._records.find(r => r.fbKey === key);
     if (!r) return;
-    _detailKey = key;
+    _detailKey = key;byId("morePhotos").value="";refreshPhotos();
     document.getElementById('d-status').innerHTML  = '<span class="badge b-'+esc(r.status||'')+'">'+esc(r.status||'-')+'</span>';
     document.getElementById('d-agent').textContent  = r.agent   || '-';
     document.getElementById('d-date').textContent   = r.date    || '-';
@@ -638,6 +764,7 @@
   }
 
   function closeDetail() {
+    if(writing && window._loginAgent)return;resetGallery();
     document.getElementById('detail-overlay').classList.remove('show');
     _detailKey = null;
   }
@@ -645,7 +772,8 @@
   function detailEdit()   { const key = _detailKey; closeDetail(); startEdit(key); }
   function detailDelete() { const key = _detailKey; closeDetail(); askDelete(key); }
 
-  function submitForm() {
+  async function submitForm() {
+    if(writing)return;
     const status        = document.getElementById('f-status').value;
     const agent         = document.getElementById('f-agent').value.trim();
     const dateVal       = document.getElementById('f-date').value;
@@ -657,12 +785,22 @@
     if (!contact) { alert('연락처를 입력해주세요.'); return; }
     if (!agent)   { alert('담당자 이름을 입력해주세요.'); return; }
     const data = { status, agent, date: dateVal || new Date().toISOString().slice(0,10), contact, address, addressDetail, content, note, createdAt: Date.now() };
-    if (_editKey) { window._fbUpdate(_editKey, data); cancelEdit(); }
-    else          { window._fbPush(data); clearForm(); }
+    const files=[...byId('f-photos').files],btn=byId('btnSubmit');
+    if(files.length>10)return alert('한 번에 10장까지 선택해 주세요.');
+    lockPhotos(true);btn.textContent='저장 중…';
+    let saved=false;
+    try{
+      let key=_editKey;
+      if(key)await window._fbUpdate(key,data);else key=(await window._fbPush(data)).id;
+      saved=true;
+      await sendPhotos(key,files,btn);
+      if(files.length)alert('상담과 사진 '+files.length+'장을 저장했습니다.');
+    }catch(e){alert(saved?'상담은 저장했습니다. 상세보기에서 사진을 확인하고 빠진 사진만 추가해 주세요. '+e.message:'상담 저장에 실패했습니다. 다시 시도해 주세요.')}
+    finally{lockPhotos(false);if(saved)cancelEdit();else btn.textContent=_editKey?'수정 저장':'+ 등록';}
   }
 
   function clearForm() {
-    ['f-contact','f-address','f-address-detail','f-content','f-note'].forEach(id => document.getElementById(id).value = '');
+    ['f-photos','f-contact','f-address','f-address-detail','f-content','f-note'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('f-agent').value = window._loginAgent || '';
     document.getElementById('f-date').value   = new Date().toISOString().slice(0,10);
     document.getElementById('f-status').value = '상담전';
@@ -671,7 +809,7 @@
   function startEdit(key) {
     const r = window._records.find(r => r.fbKey === key);
     if (!r) return;
-    _editKey = key;
+    if(writing)return;byId('f-photos').value='';_editKey = key;
     document.getElementById('f-status').value         = r.status        || '';
     document.getElementById('f-agent').value          = r.agent         || '';
     document.getElementById('f-date').value           = r.date          || '';
@@ -697,9 +835,21 @@
     document.getElementById('btnCancel').style.display = 'none';
   }
 
-  function askDelete(key)  { _delKey = key; document.getElementById('delModal').classList.add('show'); }
+  function askDelete(key)  { if(writing)return; _delKey = key; document.getElementById('delModal').classList.add('show'); }
   function closeDelModal() { _delKey = null; document.getElementById('delModal').classList.remove('show'); }
-  function confirmDelete() { if (_delKey) window._fbRemove(_delKey); closeDelModal(); }
+  async function confirmDelete() {
+    if(writing||!_delKey)return;
+    const key=_delKey;lockPhotos(true);
+    try{
+      const names=await caseStorage(key,'list');
+      if(names.length){
+        if(!confirm('첨부 사진 '+names.length+'장도 영구 삭제됩니다. 백업하려면 취소한 뒤 상세보기에서 사진 ZIP 저장을 눌러 주세요. 계속할까요?'))return;
+        for(const name of names)await caseStorage(key,'delete',name);
+        if((await caseStorage(key,'list')).length)throw Error('사진이 남아 있습니다.');
+      }
+      await window._fbRemove(key);
+    }catch(e){alert('삭제를 완료하지 못했습니다. 이미 삭제된 사진은 복구되지 않습니다. '+e.message)}finally{lockPhotos(false);closeDelModal()}
+  }
 
   window._renderAll = function() { renderStats(); renderAgentFilter(); renderTable(); };
 
@@ -780,10 +930,10 @@
   function exportXLSX() {
     const data = getFiltered();
     if (!data.length) { alert('내보낼 데이터가 없습니다.'); return; }
-    const hd = ['No.','상태','담당자','상담일시','연락처','현장주소','상세주소','상담내용','비고'];
-    const rows = data.map((r,i) => [data.length-i, r.status, r.agent, r.date, r.contact, r.address, r.addressDetail||'', r.content, r.note]);
+    const hd = ['No.','상태','담당자','상담일시','연락처','현장주소','상세주소','상담내용','비고','상담번호'];
+    const rows = data.map((r,i) => [data.length-i, r.status, r.agent, r.date, r.contact, r.address, r.addressDetail||'', r.content, r.note,r.fbKey]);
     const ws = XLSX.utils.aoa_to_sheet([hd,...rows]);
-    ws['!cols'] = [{wch:5},{wch:14},{wch:12},{wch:12},{wch:16},{wch:28},{wch:18},{wch:36},{wch:16}];
+    ws['!cols'] = [{wch:5},{wch:14},{wch:12},{wch:12},{wch:16},{wch:28},{wch:18},{wch:36},{wch:16},{wch:26}];
     const sw = XLSX.utils.aoa_to_sheet([
       ['상태','건수'],
       ['상담전', data.filter(r=>r.status==='상담전').length],
@@ -803,9 +953,9 @@
   function exportCSV() {
     const data = getFiltered();
     if (!data.length) { alert('내보낼 데이터가 없습니다.'); return; }
-    const rows = data.map((r,i) => [data.length-i, r.status, r.agent, r.date, r.contact, r.address, r.addressDetail||'', r.content, r.note]
+    const rows = data.map((r,i) => [data.length-i, r.status, r.agent, r.date, r.contact, r.address, r.addressDetail||'', r.content, r.note,r.fbKey]
       .map(v => '"'+(v||'').toString().replace(/"/g,'""')+'"').join(','));
-    const csv = '\uFEFF' + ['No.,상태,담당자,상담일시,연락처,현장주소,상세주소,상담내용,비고',...rows].join('\n');
+    const csv = '\uFEFF' + ['No.,상태,담당자,상담일시,연락처,현장주소,상세주소,상담내용,비고,상담번호',...rows].join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
     a.download = '상담내역_'+new Date().toISOString().slice(0,10)+'.csv';
