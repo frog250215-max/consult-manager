@@ -196,6 +196,7 @@
       <input type="password" id="login-pw" placeholder="비밀번호를 입력하세요"
         onkeydown="if(event.key==='Enter')doLogin()" />
     </div>
+    <label style="display:flex;align-items:center;gap:8px;color:#334155;font-size:13px;cursor:pointer;margin-bottom:12px"><input type="checkbox" id="keep-login" style="width:18px;height:18px;accent-color:#2459b6">이 기기에서 로그인 유지</label>
     <button class="login-btn" onclick="doLogin()">로그인</button>
     <div class="login-err" id="login-err">❌ 아이디 또는 비밀번호가 올바르지 않습니다.</div>
   </div>
@@ -400,7 +401,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, query, orderBy }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-  import { getAuth, onAuthStateChanged, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { getAuth, onAuthStateChanged, setPersistence, browserSessionPersistence, browserLocalPersistence, signInWithEmailAndPassword, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
   const firebaseConfig = {
     apiKey: "AIzaSyAb8SqR2ymjfcgW1pXd4gA6LfsrjstEqYk",
     authDomain: "yd-call-management-system.firebaseapp.com",
@@ -429,16 +430,22 @@
   };
   const loginBtn = document.querySelector('.login-btn');
   loginBtn.disabled = true;
-  sessionStorage.removeItem('yb_login');
-  const persistenceReady = setPersistence(auth, browserSessionPersistence);
+  const keepLogin = document.getElementById('keep-login');
+  try { sessionStorage.removeItem('yb_login'); } catch {}
   window.doLogin = async function() {
+    if (loginBtn.disabled) return;
     const id = document.getElementById('login-id').value.trim();
     const pw = document.getElementById('login-pw').value;
     document.getElementById('login-err').classList.remove('show');
     if (!id || !pw) { loginError('아이디와 비밀번호를 입력해주세요.'); return; }
     loginBtn.disabled = true;
     try {
-      await persistenceReady;
+      try {
+        await setPersistence(auth, keepLogin.checked ? browserLocalPersistence : browserSessionPersistence);
+      } catch {
+        loginError('로그인 설정을 저장할 수 없습니다. 일반 브라우저에서 사이트 데이터 허용 여부를 확인해 주세요.');
+        return;
+      }
       await signInWithEmailAndPassword(auth, emailFromID(id), pw);
       document.getElementById('login-pw').value = '';
     } catch (e) {
@@ -449,7 +456,7 @@
   };
   window.doLogout = async function() {
     if (!confirm('로그아웃 하시겠습니까?')) return;
-    try { await signOut(auth); } catch (e) { alert('로그아웃에 실패했습니다. 다시 시도해주세요.'); }
+    try { await signOut(auth); keepLogin.checked = false; } catch (e) { alert('로그아웃에 실패했습니다. 다시 시도해주세요.'); }
   };
   const pwModal = document.getElementById('pwModal');
   const pwForm = document.getElementById('pw-form');
