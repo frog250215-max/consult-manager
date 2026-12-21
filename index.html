@@ -20,9 +20,10 @@
     .form-box.edit-mode { border-color: #e6a817; }
     .form-box.edit-mode .form-title { color: #e6a817; }
     .form-title { font-size: 14px; font-weight: 600; color: #aaa; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid #333; }
-    .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-    .form-grid .span2 { grid-column: span 2; }
-    .form-grid .span4 { grid-column: span 4; }
+    .form-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+    .form-grid > .form-group { grid-column: span 2; min-width: 0; }
+    .form-grid .span2 { grid-column: span 3; }
+    .form-grid .span4 { grid-column: span 6; }
     .form-group label { font-size: 11px; color: #888; display: block; margin-bottom: 5px; }
     .form-group input, .form-group select, .form-group textarea { width: 100%; background: #2a2a2a; border: 1px solid #444; border-radius: 7px; color: #e0e0e0; padding: 9px 12px; font-size: 13px; outline: none; transition: border-color 0.2s; }
     .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: #5b8dee; }
@@ -67,11 +68,6 @@
     .b-사진요청 { background:#3a2a10; color:#f0c060; }
     .b-상담완료 { background:#2a1a45; color:#c87eff; }
     .b-전산등록완료 { background:#3a2200; color:#ff9944; }
-    .route-tag { display: inline-block; padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: 600; }
-    .rt-블로그카페 { background:#0d2a45; color:#7eb3ff; }
-    .rt-플레이스 { background:#0d2a45; color:#7eb3ff; }
-    .rt-카카오채널 { background:#3a2a00; color:#f0c060; }
-    .rt-웹사이트 { background:#1e0d45; color:#c87eff; }
     .act-btn { border: 1px solid #444; background: transparent; border-radius: 5px; padding: 4px 10px; font-size: 11px; cursor: pointer; margin-right: 4px; transition: all 0.15s; }
     .act-edit { color: #7eb3ff; }
     .act-edit:hover { background: #1a2d50; border-color: #7eb3ff; }
@@ -128,7 +124,8 @@
     @media (max-width: 768px) {
       body { padding: 16px; }
       .form-grid { grid-template-columns: 1fr 1fr; }
-      .form-grid .span4 { grid-column: span 2; }
+      .form-grid > .form-group { grid-column: span 1; }
+      .form-grid .span2, .form-grid .span4, .form-grid > .form-group:has(#f-date) { grid-column: span 2; }
       #addr-box { width: 95vw; }
       #addr-widget-wrap { width: 100%; height: 380px; }
       .detail-row { grid-template-columns: 1fr; }
@@ -232,15 +229,6 @@
       </select>
     </div>
     <div class="form-group">
-      <label>인입 경로 *</label>
-      <select id="f-route">
-        <option value="블로그카페">블로그 &amp; 카페</option>
-        <option value="플레이스">플레이스</option>
-        <option value="카카오채널">카카오채널</option>
-        <option value="웹사이트">웹사이트</option>
-      </select>
-    </div>
-    <div class="form-group">
       <label>담당자 *</label>
       <input type="text" id="f-agent" placeholder="담당자 이름" />
     </div>
@@ -299,13 +287,6 @@
       <option value="상담완료">상담 완료</option>
       <option value="전산등록완료">전산 등록 완료</option>
     </select>
-    <select id="fl-route" onchange="renderTable()">
-      <option value="">전체 경로</option>
-      <option value="블로그카페">블로그 &amp; 카페</option>
-      <option value="플레이스">플레이스</option>
-      <option value="카카오채널">카카오채널</option>
-      <option value="웹사이트">웹사이트</option>
-    </select>
     <select id="fl-agent" onchange="renderTable()">
       <option value="">전체 담당자</option>
     </select>
@@ -319,7 +300,7 @@
   <table>
     <thead>
       <tr>
-        <th>#</th><th>상태</th><th>인입 경로</th><th>담당자</th>
+        <th>#</th><th>상태</th><th>담당자</th>
         <th>상담 일시</th><th>연락처</th><th>현장 주소</th><th>상세 주소</th>
         <th>상담 내용</th><th>비고</th><th>액션</th>
       </tr>
@@ -370,13 +351,12 @@
     <div id="detail-body">
       <div class="detail-row">
         <div class="detail-item"><label>상태</label><div class="val" id="d-status"></div></div>
-        <div class="detail-item"><label>인입 경로</label><div class="val" id="d-route"></div></div>
+        <div class="detail-item"><label>담당자</label><div class="val" id="d-agent"></div></div>
       </div>
       <div class="detail-row">
-        <div class="detail-item"><label>담당자</label><div class="val" id="d-agent"></div></div>
         <div class="detail-item"><label>상담 일시</label><div class="val" id="d-date"></div></div>
+        <div class="detail-item"><label>연락처</label><div class="val" id="d-contact"></div></div>
       </div>
-      <div class="detail-full"><div class="detail-item"><label>연락처</label><div class="val" id="d-contact"></div></div></div>
       <div class="detail-full"><div class="detail-item"><label>현장 주소</label><div class="val" id="d-address"></div></div></div>
       <div class="detail-full"><div class="detail-item"><label>상세 주소</label><div class="val" id="d-address-detail"></div></div></div>
       <div class="detail-full"><div class="detail-item"><label>상담 내용</label><div class="val content-val" id="d-content"></div></div></div>
@@ -579,7 +559,6 @@
   let _delKey    = null;
   let _detailKey = null;
 
-  const ROUTE_LBL = { 블로그카페:'블로그 & 카페', 플레이스:'플레이스', 카카오채널:'카카오채널', 웹사이트:'웹사이트' };
 
   function toDateStr(d) { return d.toISOString().slice(0,10); }
 
@@ -645,7 +624,6 @@
     if (!r) return;
     _detailKey = key;
     document.getElementById('d-status').innerHTML  = '<span class="badge b-'+esc(r.status||'')+'">'+esc(r.status||'-')+'</span>';
-    document.getElementById('d-route').textContent  = ROUTE_LBL[r.route] || r.route || '-';
     document.getElementById('d-agent').textContent  = r.agent   || '-';
     document.getElementById('d-date').textContent   = r.date    || '-';
     document.getElementById('d-contact').textContent= r.contact || '-';
@@ -666,7 +644,6 @@
 
   function submitForm() {
     const status        = document.getElementById('f-status').value;
-    const route         = document.getElementById('f-route').value;
     const agent         = document.getElementById('f-agent').value.trim();
     const dateVal       = document.getElementById('f-date').value;
     const contact       = document.getElementById('f-contact').value.trim();
@@ -676,7 +653,7 @@
     const note          = document.getElementById('f-note').value.trim();
     if (!contact) { alert('연락처를 입력해주세요.'); return; }
     if (!agent)   { alert('담당자 이름을 입력해주세요.'); return; }
-    const data = { status, route, agent, date: dateVal || new Date().toISOString().slice(0,10), contact, address, addressDetail, content, note, createdAt: Date.now() };
+    const data = { status, agent, date: dateVal || new Date().toISOString().slice(0,10), contact, address, addressDetail, content, note, createdAt: Date.now() };
     if (_editKey) { window._fbUpdate(_editKey, data); cancelEdit(); }
     else          { window._fbPush(data); clearForm(); }
   }
@@ -685,7 +662,6 @@
     ['f-contact','f-address','f-address-detail','f-content','f-note','f-agent'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('f-date').value   = new Date().toISOString().slice(0,10);
     document.getElementById('f-status').value = '상담전';
-    document.getElementById('f-route').value  = '블로그카페';
   }
 
   function startEdit(key) {
@@ -693,7 +669,6 @@
     if (!r) return;
     _editKey = key;
     document.getElementById('f-status').value         = r.status        || '';
-    document.getElementById('f-route').value          = r.route         || '';
     document.getElementById('f-agent').value          = r.agent         || '';
     document.getElementById('f-date').value           = r.date          || '';
     document.getElementById('f-contact').value        = r.contact       || '';
@@ -726,14 +701,12 @@
 
   function getFiltered() {
     const fs    = document.getElementById('fl-status').value;
-    const fr    = document.getElementById('fl-route').value;
     const fa    = document.getElementById('fl-agent').value;
     const fq    = document.getElementById('fl-search').value.toLowerCase();
     const dfrom = document.getElementById('fl-date-from').value;
     const dto   = document.getElementById('fl-date-to').value;
     return window._records.filter(r => {
       if (fs && r.status !== fs) return false;
-      if (fr && r.route  !== fr) return false;
       if (fa && r.agent  !== fa) return false;
       if (fq && !(r.contact||'').toLowerCase().includes(fq)
              && !(r.address||'').toLowerCase().includes(fq)
@@ -748,14 +721,13 @@
     const list  = getFiltered();
     const tbody = document.getElementById('tableBody');
     if (!list.length) {
-      tbody.innerHTML = '<tr class="empty-row"><td colspan="11">📭 해당 조건의 상담 내역이 없습니다.</td></tr>';
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="10">📭 해당 조건의 상담 내역이 없습니다.</td></tr>';
       return;
     }
     tbody.innerHTML = list.map((r, i) => `
       <tr data-key="${esc(r.fbKey)}" onclick="openDetail(this.dataset.key)" title="클릭하면 상세보기">
         <td style="color:#666;font-size:12px">${list.length - i}</td>
         <td><span class="badge b-${esc(r.status||'')}">${esc(r.status||'')}</span></td>
-        <td><span class="route-tag rt-${esc(r.route||'')}">${esc(ROUTE_LBL[r.route]||r.route||'')}</span></td>
         <td style="font-weight:600">${esc(r.agent||'-')}</td>
         <td style="font-size:12px;white-space:nowrap;color:#aaa">${esc(r.date||'')}</td>
         <td>${esc(r.contact||'')}</td>
@@ -804,10 +776,10 @@
   function exportXLSX() {
     const data = getFiltered();
     if (!data.length) { alert('내보낼 데이터가 없습니다.'); return; }
-    const hd = ['No.','상태','인입경로','담당자','상담일시','연락처','현장주소','상세주소','상담내용','비고'];
-    const rows = data.map((r,i) => [data.length-i, r.status, ROUTE_LBL[r.route]||r.route, r.agent, r.date, r.contact, r.address, r.addressDetail||'', r.content, r.note]);
+    const hd = ['No.','상태','담당자','상담일시','연락처','현장주소','상세주소','상담내용','비고'];
+    const rows = data.map((r,i) => [data.length-i, r.status, r.agent, r.date, r.contact, r.address, r.addressDetail||'', r.content, r.note]);
     const ws = XLSX.utils.aoa_to_sheet([hd,...rows]);
-    ws['!cols'] = [{wch:5},{wch:14},{wch:14},{wch:12},{wch:12},{wch:16},{wch:28},{wch:18},{wch:36},{wch:16}];
+    ws['!cols'] = [{wch:5},{wch:14},{wch:12},{wch:12},{wch:16},{wch:28},{wch:18},{wch:36},{wch:16}];
     const sw = XLSX.utils.aoa_to_sheet([
       ['상태','건수'],
       ['상담전', data.filter(r=>r.status==='상담전').length],
@@ -827,9 +799,9 @@
   function exportCSV() {
     const data = getFiltered();
     if (!data.length) { alert('내보낼 데이터가 없습니다.'); return; }
-    const rows = data.map((r,i) => [data.length-i, r.status, ROUTE_LBL[r.route]||r.route, r.agent, r.date, r.contact, r.address, r.addressDetail||'', r.content, r.note]
+    const rows = data.map((r,i) => [data.length-i, r.status, r.agent, r.date, r.contact, r.address, r.addressDetail||'', r.content, r.note]
       .map(v => '"'+(v||'').toString().replace(/"/g,'""')+'"').join(','));
-    const csv = '\uFEFF' + ['No.,상태,인입경로,담당자,상담일시,연락처,현장주소,상세주소,상담내용,비고',...rows].join('\n');
+    const csv = '\uFEFF' + ['No.,상태,담당자,상담일시,연락처,현장주소,상세주소,상담내용,비고',...rows].join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
     a.download = '상담내역_'+new Date().toISOString().slice(0,10)+'.csv';
