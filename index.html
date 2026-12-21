@@ -164,6 +164,19 @@
     #login-user-badge { background:#eaf2ff !important;color:#2459b6 !important;border-color:#c6d9ff !important; }
     tbody td { color:#334155; }
     tbody td[style*="color:#aaa"], tbody td[style*="color:#888"] { color:#64748b !important; }
+  
+    .pw-change-btn { background:#eaf2ff; border:1px solid #c6d9ff; color:#2459b6; border-radius:7px; padding:6px 14px; font-size:12px; cursor:pointer; font-weight:600; transition:all .2s; }
+    .pw-change-btn:hover { background:#dceaff; border-color:#5b8dee; }
+    #pwModal { z-index:450; }
+    #pwModal .modal { max-width:420px; padding:28px 30px; text-align:left; }
+    #pwModal h3 { margin-bottom:6px; }
+    #pwModal p { margin-bottom:18px; line-height:1.5; }
+    #pwModal .login-field { margin-bottom:14px; }
+    #pwModal .modal-btns { justify-content:flex-end; margin-top:18px; }
+    #pw-message { display:none; margin-top:14px; border-radius:7px; padding:10px 12px; font-size:12px; line-height:1.5; }
+    #pw-message.error { display:block; color:#b91c1c; border:1px solid #fecaca; background:#fff1f2; }
+    #pw-message.success { display:block; color:#166534; border:1px solid #bbf7d0; background:#f0fdf4; }
+    #pwModal button:disabled { opacity:.55; cursor:not-allowed; }
   </style>
 </head>
 <body>
@@ -197,6 +210,7 @@
   <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
     <span id="db-status">⏳ Firebase 연결 중...</span>
     <span id="login-user-badge" style="font-size:12px;background:#1a2d50;color:#7eb3ff;padding:5px 12px;border-radius:20px;border:1px solid #2a4070;"></span>
+    <button class="pw-change-btn" id="pw-change-btn" type="button">🔑 비밀번호 변경</button>
     <button class="logout-btn" onclick="doLogout()">🚪 로그아웃</button>
   </div>
 </div>
@@ -316,6 +330,24 @@
 
 </div><!-- /main-content -->
 
+<!-- 비밀번호 변경 -->
+<div class="modal-overlay" id="pwModal" role="dialog" aria-modal="true" aria-labelledby="pw-title">
+  <div class="modal">
+    <h3 id="pw-title">🔑 비밀번호 변경</h3>
+    <p>현재 비밀번호를 확인한 후 새 비밀번호로 변경합니다.</p>
+    <form id="pw-form" novalidate>
+      <div class="login-field"><label for="pw-current">현재 비밀번호</label><input id="pw-current" type="password" autocomplete="current-password" required placeholder="현재 비밀번호 입력"/></div>
+      <div class="login-field"><label for="pw-new">새 비밀번호</label><input id="pw-new" type="password" autocomplete="new-password" minlength="8" required placeholder="8자리 이상"/></div>
+      <div class="login-field"><label for="pw-confirm">새 비밀번호 확인</label><input id="pw-confirm" type="password" autocomplete="new-password" required placeholder="새 비밀번호 다시 입력"/></div>
+      <div id="pw-message" aria-live="polite" role="status"></div>
+      <div class="modal-btns">
+        <button type="button" class="btn btn-cancel" id="pw-cancel">취소</button>
+        <button type="submit" class="btn btn-primary" id="pw-submit">변경하기</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- 삭제 확인 모달 -->
 <div class="modal-overlay" id="delModal">
   <div class="modal">
@@ -374,7 +406,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, query, orderBy }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-  import { getAuth, onAuthStateChanged, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { getAuth, onAuthStateChanged, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, signOut, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
   const firebaseConfig = {
     apiKey: "AIzaSyAb8SqR2ymjfcgW1pXd4gA6LfsrjstEqYk",
     authDomain: "yd-call-management-system.firebaseapp.com",
@@ -425,6 +457,79 @@
     if (!confirm('로그아웃 하시겠습니까?')) return;
     try { await signOut(auth); } catch (e) { alert('로그아웃에 실패했습니다. 다시 시도해주세요.'); }
   };
+  const pwModal = document.getElementById('pwModal');
+  const pwForm = document.getElementById('pw-form');
+  const pwCurrent = document.getElementById('pw-current');
+  const pwNew = document.getElementById('pw-new');
+  const pwConfirm = document.getElementById('pw-confirm');
+  const pwMessage = document.getElementById('pw-message');
+  const pwSubmit = document.getElementById('pw-submit');
+  const pwCancel = document.getElementById('pw-cancel');
+  const pwOpen = document.getElementById('pw-change-btn');
+  let pwBusy = false;
+  let pwComplete = false;
+  function showPwMessage(message, type) { pwMessage.textContent = message; pwMessage.className = type; }
+  function clearPwModal() {
+    pwForm.reset();
+    pwMessage.textContent = ''; pwMessage.className = '';
+    pwComplete = false; pwBusy = false;
+    pwCurrent.disabled = pwNew.disabled = pwConfirm.disabled = false;
+    pwSubmit.disabled = pwCancel.disabled = false;
+    pwSubmit.textContent = '변경하기'; pwCancel.textContent = '취소';
+  }
+  function closePwModal(force = false) {
+    if (pwBusy && !force) return;
+    pwModal.classList.remove('show');
+    clearPwModal();
+    if (!force) pwOpen.focus();
+  }
+  pwOpen.addEventListener('click', () => {
+    if (!auth.currentUser || !allowedUIDs.has(auth.currentUser.uid)) return;
+    clearPwModal(); pwModal.classList.add('show'); pwCurrent.focus();
+  });
+  pwCancel.addEventListener('click', () => closePwModal());
+  pwModal.addEventListener('click', e => { if (e.target === pwModal) closePwModal(); });
+  document.addEventListener('keydown', e => {
+    if (!pwModal.classList.contains('show')) return;
+    if (e.key === 'Escape') { e.preventDefault(); closePwModal(); }
+    if (e.key === 'Tab') {
+      const focusable = [...pwModal.querySelectorAll('input:not(:disabled),button:not(:disabled)')];
+      if (!focusable.length) { e.preventDefault(); return; }
+      const first = focusable[0], last = focusable[focusable.length-1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+  pwForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (pwBusy || pwComplete) return;
+    const user = auth.currentUser;
+    const current = pwCurrent.value, next = pwNew.value, confirmation = pwConfirm.value;
+    if (!user || !allowedUIDs.has(user.uid)) { showPwMessage('로그인 후 다시 시도해주세요.', 'error'); return; }
+    if (!current || !next || !confirmation) { showPwMessage('모든 비밀번호 항목을 입력해주세요.', 'error'); return; }
+    if (next.length < 8) { showPwMessage('새 비밀번호는 8자리 이상으로 입력해주세요.', 'error'); pwNew.focus(); return; }
+    if (next !== confirmation) { showPwMessage('새 비밀번호 확인이 일치하지 않습니다.', 'error'); pwConfirm.focus(); return; }
+    if (current === next) { showPwMessage('현재 비밀번호와 다른 비밀번호를 입력해주세요.', 'error'); pwNew.focus(); return; }
+    pwBusy = true; pwSubmit.disabled = pwCancel.disabled = true;
+    pwSubmit.textContent = '변경 중...'; pwMessage.textContent = ''; pwMessage.className = '';
+    try {
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, current));
+      if (!auth.currentUser || auth.currentUser.uid !== user.uid) throw new Error('session-changed');
+      await updatePassword(user, next);
+      pwForm.reset();
+      pwComplete = true;
+      pwCurrent.disabled = pwNew.disabled = pwConfirm.disabled = true;
+      pwSubmit.disabled = true; pwCancel.textContent = '확인';
+      showPwMessage('비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해주세요.', 'success');
+    } catch (err) {
+      const messages = { 'auth/invalid-credential':'현재 비밀번호가 일치하지 않습니다.', 'auth/wrong-password':'현재 비밀번호가 일치하지 않습니다.', 'auth/invalid-login-credentials':'현재 비밀번호가 일치하지 않습니다.', 'auth/weak-password':'더 안전한 비밀번호로 다시 시도해주세요.', 'auth/too-many-requests':'시도 횟수가 많습니다. 잠시 후 다시 시도해주세요.', 'auth/network-request-failed':'네트워크 오류가 발생했습니다. 연결 상태를 확인해주세요.', 'auth/requires-recent-login':'다시 로그인한 후 비밀번호를 변경해주세요.' };
+      showPwMessage(messages[err.code] || '비밀번호를 변경하지 못했습니다. 다시 로그인한 후 시도해주세요.', 'error');
+    } finally {
+      pwBusy = false; pwCancel.disabled = false; pwSubmit.textContent = '변경하기';
+      if (!pwComplete) pwSubmit.disabled = false;
+      if (pwComplete) pwCancel.focus();
+    }
+  });
   let stopRecords = null;
   onAuthStateChanged(auth, async user => {
     if (stopRecords) { stopRecords(); stopRecords = null; }
@@ -437,6 +542,7 @@
       main.style.display = 'none';
       document.getElementById('login-pw').value = '';
       document.getElementById('login-user-badge').textContent = '';
+      closePwModal(true);
       if (window.closeDetail) window.closeDetail();
       if (window.closeDelModal) window.closeDelModal();
       if (window.closeAddr) window.closeAddr();
