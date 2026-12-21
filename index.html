@@ -134,6 +134,36 @@
       .detail-row { grid-template-columns: 1fr; }
       .login-box { padding: 32px 22px; }
     }
+  
+    /* White theme: existing layout and accent colors retained */
+    body, #login-overlay { background:#fff; color:#202938; }
+    .header h1, .login-title, .modal h3 { color:#202938; }
+    #db-status, .stat-card, .form-box, .toolbar-wrap, .table-wrap, .login-box, .modal, #detail-box { background:#fff; border-color:#dbe2ea; }
+    .form-box.edit-mode { border-color:#e6a817; }
+    .form-title { color:#475569; border-bottom-color:#e2e8f0; }
+    .stat-card .lbl, .form-group label, .login-field label, .detail-item label { color:#64748b; }
+    .form-group input, .form-group select, .form-group textarea, .toolbar-row2 select, .toolbar-row2 input[type=text], .toolbar-row2 input[type=date], .toolbar-row1 input[type=date], .login-field input, .detail-item .val { background:#fff; color:#202938; border-color:#cbd5e1; color-scheme:light; }
+    .btn-cancel, .date-quick-btn, .logout-btn { background:#f1f5f9; color:#475569; border-color:#cbd5e1; }
+    .btn-cancel:hover { background:#e2e8f0; }
+    .date-quick-btn:hover, .date-quick-btn.active { background:#eaf2ff; color:#2459b6; border-color:#5b8dee; }
+    thead tr { background:#f4f7fb; }
+    thead th { color:#475569; border-bottom-color:#dbe2ea; }
+    tbody tr { border-bottom-color:#e2e8f0; }
+    tbody tr:hover { background:#eff6ff; }
+    .act-btn { border-color:#cbd5e1; }
+    .act-edit { color:#2459b6; }
+    .act-edit:hover { background:#eaf2ff; color:#2459b6; }
+    .act-del { color:#c0392b; }
+    .act-del:hover, .logout-btn:hover { background:#fff1f2; color:#b91c1c; border-color:#e99a9a; }
+    .login-box { box-shadow:0 18px 48px rgba(31,48,75,.12); }
+    .login-sub, .modal p { color:#64748b; }
+    .login-err { background:#fff1f2; border-color:#fecaca; color:#b91c1c; }
+    .modal-overlay { background:rgba(15,23,42,.42); }
+    #detail-overlay { background:rgba(15,23,42,.48); }
+    #detail-box { box-shadow:0 20px 48px rgba(15,23,42,.18); }
+    #login-user-badge { background:#eaf2ff !important;color:#2459b6 !important;border-color:#c6d9ff !important; }
+    tbody td { color:#334155; }
+    tbody td[style*="color:#aaa"], tbody td[style*="color:#888"] { color:#64748b !important; }
   </style>
 </head>
 <body>
@@ -344,6 +374,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc, query, orderBy }
     from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import { getAuth, onAuthStateChanged, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
   const firebaseConfig = {
     apiKey: "AIzaSyAb8SqR2ymjfcgW1pXd4gA6LfsrjstEqYk",
     authDomain: "yd-call-management-system.firebaseapp.com",
@@ -356,12 +387,76 @@
   const db = getFirestore(app);
   const colRef = collection(db, 'consultRecords');
   const q = query(colRef, orderBy('createdAt', 'desc'));
-  onSnapshot(q, snap => {
-    window._records = snap.docs.map(d => ({ fbKey: d.id, ...d.data() }));
-    document.getElementById('db-status').textContent = '🟢 Firebase 서울(Seoul) 연동 중';
+  const auth = getAuth(app);
+  const allowedUIDs = new Set(["NjehTnr6FlhEm9sn4mbbSflBgY83","GGw8ib62Cie2LpbJzwxCkcANLC03","T5LoJ5hYPvgevG6XKKdpdUbersy1"]);
+  const emailSuffix = '@consult-manager.invalid';
+  const emailFromID = id => 'u' + Array.from(new TextEncoder().encode(id.trim().normalize('NFC')), b => b.toString(16).padStart(2,'0')).join('') + emailSuffix;
+  function userName(user) {
+    const encoded = (user.email || '').slice(1, -emailSuffix.length);
+    const id = new TextDecoder().decode(Uint8Array.from(encoded.match(/.{2}/g) || [], h=>parseInt(h,16)));
+    return id === 'yb_leejunhee' ? '이준희' : id;
+  }
+  const loginError = message => {
+    const err = document.getElementById('login-err');
+    err.textContent = message;
+    err.classList.add('show');
+  };
+  const loginBtn = document.querySelector('.login-btn');
+  loginBtn.disabled = true;
+  sessionStorage.removeItem('yb_login');
+  const persistenceReady = setPersistence(auth, browserSessionPersistence);
+  window.doLogin = async function() {
+    const id = document.getElementById('login-id').value.trim();
+    const pw = document.getElementById('login-pw').value;
+    document.getElementById('login-err').classList.remove('show');
+    if (!id || !pw) { loginError('아이디와 비밀번호를 입력해주세요.'); return; }
+    loginBtn.disabled = true;
+    try {
+      await persistenceReady;
+      await signInWithEmailAndPassword(auth, emailFromID(id), pw);
+      document.getElementById('login-pw').value = '';
+    } catch (e) {
+      loginError('❌ 아이디 또는 비밀번호가 올바르지 않거나 접속 오류가 발생했습니다.');
+      document.getElementById('login-pw').value = '';
+      document.getElementById('login-pw').focus();
+    } finally { loginBtn.disabled = false; }
+  };
+  window.doLogout = async function() {
+    if (!confirm('로그아웃 하시겠습니까?')) return;
+    try { await signOut(auth); } catch (e) { alert('로그아웃에 실패했습니다. 다시 시도해주세요.'); }
+  };
+  let stopRecords = null;
+  onAuthStateChanged(auth, async user => {
+    if (stopRecords) { stopRecords(); stopRecords = null; }
+    window._records = [];
     if (window._renderAll) window._renderAll();
-  }, err => {
-    document.getElementById('db-status').textContent = '🔴 연결 오류: ' + err.message;
+    const overlay = document.getElementById('login-overlay');
+    const main = document.getElementById('main-content');
+    if (!user || !allowedUIDs.has(user.uid)) {
+      overlay.classList.remove('hidden');
+      main.style.display = 'none';
+      document.getElementById('login-pw').value = '';
+      document.getElementById('login-user-badge').textContent = '';
+      if (window.closeDetail) window.closeDetail();
+      if (window.closeDelModal) window.closeDelModal();
+      if (window.closeAddr) window.closeAddr();
+      if (window.cancelEdit) window.cancelEdit();
+      if (user) { loginError('이용 권한이 없는 계정입니다.'); await signOut(auth); }
+      loginBtn.disabled = false;
+      return;
+    }
+    overlay.classList.add('hidden');
+    main.style.display = '';
+    document.getElementById('login-user-badge').textContent = '👤 ' + userName(user);
+    document.getElementById('db-status').textContent = '⏳ Firebase 연결 중...';
+    stopRecords = onSnapshot(q, snap => {
+      window._records = snap.docs.map(d => ({ fbKey: d.id, ...d.data() }));
+      document.getElementById('db-status').textContent = '🟢 Firebase 서울(Seoul) 연동 중';
+      if (window._renderAll) window._renderAll();
+    }, err => {
+      document.getElementById('db-status').textContent = '🔴 데이터 연결 오류';
+      console.error(err.code);
+    });
   });
   window._fbPush   = d => addDoc(colRef, d);
   window._fbUpdate = (k, d) => updateDoc(doc(db, 'consultRecords', k), d);
@@ -372,54 +467,6 @@
 <script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
 <script>
   /* ===== 로그인 계정 설정 (직원 추가 시 여기에 추가) ===== */
-  const ACCOUNTS = [
-    { id: 'yb_leejunhee', pw: '1234', name: '이준희' },
-    // 직원 추가 예시:
-    // { id: 'yb_hong', pw: '5678', name: '홍길동' },
-  ];
-
-  /* 세션 확인 (새로고침해도 로그인 유지) */
-  function checkSession() {
-    const saved = sessionStorage.getItem('yb_login');
-    if (saved) {
-      const user = JSON.parse(saved);
-      showMain(user);
-    }
-  }
-
-  function doLogin() {
-    const id = document.getElementById('login-id').value.trim();
-    const pw = document.getElementById('login-pw').value;
-    const user = ACCOUNTS.find(a => a.id === id && a.pw === pw);
-    if (user) {
-      sessionStorage.setItem('yb_login', JSON.stringify(user));
-      showMain(user);
-    } else {
-      const err = document.getElementById('login-err');
-      err.classList.add('show');
-      document.getElementById('login-pw').value = '';
-      document.getElementById('login-pw').focus();
-      setTimeout(() => err.classList.remove('show'), 3000);
-    }
-  }
-
-  function showMain(user) {
-    document.getElementById('login-overlay').classList.add('hidden');
-    document.getElementById('main-content').style.display = '';
-    document.getElementById('login-user-badge').textContent = '👤 ' + user.name;
-  }
-
-  function doLogout() {
-    if (!confirm('로그아웃 하시겠습니까?')) return;
-    sessionStorage.removeItem('yb_login');
-    document.getElementById('login-overlay').classList.remove('hidden');
-    document.getElementById('main-content').style.display = 'none';
-    document.getElementById('login-id').value = '';
-    document.getElementById('login-pw').value = '';
-  }
-
-  checkSession();
-
   /* ===== 기존 기능 ===== */
   window._records = [];
   let _editKey   = null;
@@ -486,11 +533,12 @@
     if (e.target === this) closeDetail();
   });
 
+  function esc(v) { return String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
   function openDetail(key) {
     const r = window._records.find(r => r.fbKey === key);
     if (!r) return;
     _detailKey = key;
-    document.getElementById('d-status').innerHTML  = '<span class="badge b-'+(r.status||'')+'">'+( r.status||'-')+'</span>';
+    document.getElementById('d-status').innerHTML  = '<span class="badge b-'+esc(r.status||'')+'">'+esc(r.status||'-')+'</span>';
     document.getElementById('d-route').textContent  = ROUTE_LBL[r.route] || r.route || '-';
     document.getElementById('d-agent').textContent  = r.agent   || '-';
     document.getElementById('d-date').textContent   = r.date    || '-';
@@ -598,20 +646,20 @@
       return;
     }
     tbody.innerHTML = list.map((r, i) => `
-      <tr onclick="openDetail('${r.fbKey}')" title="클릭하면 상세보기">
+      <tr data-key="${esc(r.fbKey)}" onclick="openDetail(this.dataset.key)" title="클릭하면 상세보기">
         <td style="color:#666;font-size:12px">${list.length - i}</td>
-        <td><span class="badge b-${r.status||''}">${r.status||''}</span></td>
-        <td><span class="route-tag rt-${r.route||''}">${ROUTE_LBL[r.route]||r.route||''}</span></td>
-        <td style="font-weight:600">${r.agent||'-'}</td>
-        <td style="font-size:12px;white-space:nowrap;color:#aaa">${r.date||''}</td>
-        <td>${r.contact||''}</td>
-        <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.address||''}">${r.address||''}</td>
-        <td style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aaa" title="${r.addressDetail||''}">${r.addressDetail||''}</td>
-        <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.content||''}">${r.content||''}</td>
-        <td style="max-width:90px;color:#888;font-size:12px">${r.note||''}</td>
+        <td><span class="badge b-${esc(r.status||'')}">${esc(r.status||'')}</span></td>
+        <td><span class="route-tag rt-${esc(r.route||'')}">${esc(ROUTE_LBL[r.route]||r.route||'')}</span></td>
+        <td style="font-weight:600">${esc(r.agent||'-')}</td>
+        <td style="font-size:12px;white-space:nowrap;color:#aaa">${esc(r.date||'')}</td>
+        <td>${esc(r.contact||'')}</td>
+        <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.address||'')}">${esc(r.address||'')}</td>
+        <td style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aaa" title="${esc(r.addressDetail||'')}">${esc(r.addressDetail||'')}</td>
+        <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.content||'')}">${esc(r.content||'')}</td>
+        <td style="max-width:90px;color:#888;font-size:12px">${esc(r.note||'')}</td>
         <td onclick="event.stopPropagation()">
-          <button class="act-btn act-edit" onclick="startEdit('${r.fbKey}')">✏️ 수정</button>
-          <button class="act-btn act-del"  onclick="askDelete('${r.fbKey}')">🗑️ 삭제</button>
+          <button class="act-btn act-edit" onclick="startEdit(this.closest('tr').dataset.key)">✏️ 수정</button>
+          <button class="act-btn act-del"  onclick="askDelete(this.closest('tr').dataset.key)">🗑️ 삭제</button>
         </td>
       </tr>`).join('');
   }
@@ -644,7 +692,7 @@
     const sel = document.getElementById('fl-agent');
     const cur = sel.value;
     sel.innerHTML = '<option value="">전체 담당자</option>' +
-      agents.map(a => `<option value="${a}" ${a===cur?'selected':''}>${a}</option>`).join('');
+      agents.map(a => `<option value="${esc(a)}" ${a===cur?'selected':''}>${esc(a)}</option>`).join('');
   }
 
   function exportXLSX() {
